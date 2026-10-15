@@ -1,6 +1,7 @@
 //! Kannala-Brandt equidistant fisheye projection model.
 
 use super::{CameraModel, ProjectionReject};
+use super::{CameraModel, ProjectionReject};
 use crate::pose::Pose3d;
 use kornia_algebra::{Vec2F64, Vec3F64};
 
@@ -13,6 +14,8 @@ pub fn project_point_fisheye(
     point_world: &Vec3F64,
 ) -> Option<(f64, f64, f64)> {
     let p_cam = pose.transform_point(point_world);
+    let pixel = camera.project(&p_cam)?;
+    Some((pixel.x, pixel.y, p_cam.z))
     let pixel = camera.project(&p_cam)?;
     Some((pixel.x, pixel.y, p_cam.z))
 }
@@ -108,6 +111,7 @@ impl FisheyeCamera {
         image_size: kornia_image::ImageSize,
     ) -> Result<Vec2F64, ProjectionReject> {
         let pixel = self
+        let pixel = self
             .project(p_cam)
             .ok_or(ProjectionReject::InvalidProjection)?;
 
@@ -130,6 +134,7 @@ impl FisheyeCamera {
         u_meas: f64,
         v_meas: f64,
     ) -> Option<f64> {
+        let projected = self.project(p_cam)?;
         let projected = self.project(p_cam)?;
         let du = projected.x - u_meas;
         let dv = projected.y - v_meas;
@@ -394,6 +399,7 @@ mod tests {
         // Point on the optical axis → should project to principal point.
         let p = Vec3F64::new(0.0, 0.0, 5.0);
         let uv = cam.project(&p).unwrap();
+        let uv = cam.project(&p).unwrap();
         assert!((uv.x - cam.cx).abs() < 1e-12);
         assert!((uv.y - cam.cy).abs() < 1e-12);
     }
@@ -422,6 +428,7 @@ mod tests {
         // r = 1.0, x = 1.0, y = 0.0 → scale = theta_d / r = pi/4.
         // u = fx * (pi/4) * 1.0 + cx
         let p = Vec3F64::new(1.0, 0.0, 1.0);
+        let uv = cam.project(&p).unwrap();
         let uv = cam.project(&p).unwrap();
         let expected_u = cam.fx * std::f64::consts::FRAC_PI_4 + cam.cx;
         assert!((uv.x - expected_u).abs() < 1e-10);
@@ -512,6 +519,7 @@ mod tests {
         // Very small r, positive z → should be near principal point and stable.
         let p = Vec3F64::new(1e-10, 1e-10, 5.0);
         let uv = cam.project(&p).unwrap();
+        let uv = cam.project(&p).unwrap();
         assert!((uv.x - cam.cx).abs() < 1.0);
         assert!((uv.y - cam.cy).abs() < 1.0);
     }
@@ -536,6 +544,7 @@ mod tests {
         // Point behind camera: z = -1.0, r = 1.0. theta = 3*pi/4.
         let p = Vec3F64::new(1.0, 0.0, -1.0);
         let uv = cam.project(&p).unwrap();
+        let uv = cam.project(&p).unwrap();
         let expected_u = cam.fx * (3.0 * std::f64::consts::FRAC_PI_4) + cam.cx;
         assert!((uv.x - expected_u).abs() < 1e-10);
     }
@@ -556,6 +565,7 @@ mod tests {
     fn test_reprojection_error_sq_fisheye() {
         let cam = fisheye_camera_zero_distortion();
         let p = Vec3F64::new(1.0, 0.0, 1.0);
+        let uv = cam.project(&p).unwrap();
         let uv = cam.project(&p).unwrap();
         let err = cam.reprojection_error_sq_cam(&p, uv.x, uv.y).unwrap();
         assert!(err < 1e-12);

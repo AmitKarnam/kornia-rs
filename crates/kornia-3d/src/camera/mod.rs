@@ -3,6 +3,7 @@
 //! This module provides:
 //! - [`CameraModel`] — the projection interface shared by the central models (pinhole, fisheye).
 //! - [`AffineCamera`] — float64 affine world-to-image projection and Jacobians.
+//! - [`CameraModel`] — the projection interface shared by all models.
 //! - [`PinholeCamera`] — pinhole model with Brown-Conrady distortion.
 //! - [`FisheyeCamera`] — Kannala-Brandt equidistant fisheye model.
 //! - [`Camera`] — either model, chosen at runtime.

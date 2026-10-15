@@ -1,4 +1,5 @@
 use crate::camera::CameraModel;
+use crate::camera::CameraModel;
 use crate::pose::Pose3d;
 use kornia_algebra::{Mat3F64, Vec2F64, Vec3F64};
 
@@ -223,6 +224,7 @@ pub fn triangulate_matched_points<C: CameraModel + ?Sized>(
     pose1: &Pose3d,
     pose2: &Pose3d,
     camera: &C,
+    camera: &C,
     config: &TriangulationConfig,
 ) -> Result<Vec<TriangulatedPoint>, TriangulationError> {
     if pts1.len() != pts2.len() {
@@ -277,7 +279,12 @@ pub fn triangulate_matched_points<C: CameraModel + ?Sized>(
             camera
                 .project(p_cam)
                 .is_some_and(|pixel| (pixel - *observed).dot(pixel - *observed) <= reproj_th2)
+        let reprojects = |p_cam: &Vec3F64, observed: &Vec2F64| {
+            camera
+                .project(p_cam)
+                .is_some_and(|pixel| (pixel - *observed).dot(pixel - *observed) <= reproj_th2)
         };
+        if !reprojects(&p_cam1, p1) || !reprojects(&p_cam2, p2) {
         if !reprojects(&p_cam1, p1) || !reprojects(&p_cam2, p2) {
             continue;
         }
@@ -295,6 +302,7 @@ pub fn triangulate_matched_points<C: CameraModel + ?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::{FisheyeCamera, PinholeCamera};
     use crate::camera::{FisheyeCamera, PinholeCamera};
 
     #[test]

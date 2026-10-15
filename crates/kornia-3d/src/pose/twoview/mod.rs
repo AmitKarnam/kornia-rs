@@ -641,6 +641,7 @@ impl TwoViewResult {
         x1: &[Vec2F64],
         x2: &[Vec2F64],
         camera: &C,
+        camera: &C,
     ) -> f64 {
         let mut angles: Vec<f64> = self
             .inlier_indices
