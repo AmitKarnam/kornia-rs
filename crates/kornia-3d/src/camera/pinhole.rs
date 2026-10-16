@@ -1,7 +1,6 @@
 //! Pinhole camera model with Brown-Conrady distortion.
 
 use super::CameraModel;
-use super::CameraModel;
 use crate::pose::Pose3d;
 use kornia_algebra::{Mat3F64, Vec2F64, Vec3F64};
 use kornia_image::ImageSize;
@@ -219,8 +218,6 @@ impl PinholeCamera {
         ]
     }
 
-    /// Projects a camera-frame 3D point through the ideal pinhole, ignoring
-    /// distortion; [`CameraModel::project`] applies it.
     /// Projects a camera-frame 3D point through the ideal pinhole, ignoring
     /// distortion; [`CameraModel::project`] applies it.
     ///
