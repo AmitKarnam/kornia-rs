@@ -481,6 +481,14 @@ fn reconstruct_inner(
         tracks,
         obs_depth.filter(|_| config.depth_prior_rel_sigma > 0.0),
     );
+    // Per track: normalized observation per camera (undistort + K⁻¹), and its depth. Raw pixels
+    // stay in `tracks`. MUTABLE because `refine_intrinsics` rewrites `norm` in place once it has
+    // fitted a correction, and `filter_points` prunes both in lockstep.
+    let (mut norm, mut norm_depth) = normalize_tracks(
+        cameras,
+        tracks,
+        obs_depth.filter(|_| config.depth_prior_rel_sigma > 0.0),
+    );
 
     // Pristine copy of every observation, kept so `filter_points`' deletions are RECOVERABLE.
     //
@@ -1457,6 +1465,47 @@ fn normalize_tracks(
         .unzip()
 }
 
+/// Normalized observations (undistort + K⁻¹) per track, and the metric depth of each.
+///
+/// `norm_depth[ti]` is parallel to `norm[ti]`: depth per observation, or `None`. All-`None` when
+/// `obs_depth` is `None`, so downstream sites index it unconditionally; a wrong-shaped caller array
+/// yields `None`. An observation its camera cannot undistort (past its distortion fold) is dropped
+/// from both.
+///
+/// Both are built in ONE pass over `tracks[ti].obs`, keyed by the observation's index `j` there
+/// (which is what `obs_depth[ti][j]` refers to), so a dropped observation drops its depth too.
+/// Pairing by position in `norm` instead would shift every later depth onto the wrong observation.
+/// The shape is structural rather than a hope about the caller: every reader goes through
+/// `.get().and_then(.get())` and so merely sees `None` on a short row, and `filter_points` mutates
+/// the two in lockstep, where a length mismatch would desynchronise them.
+#[allow(clippy::type_complexity)]
+fn normalize_tracks(
+    cameras: &[PinholeCamera],
+    tracks: &[FeatureTrack],
+    obs_depth: Option<&[Vec<Option<f64>>]>,
+) -> (Vec<Vec<(usize, Vec2F64)>>, Vec<Vec<Option<f32>>>) {
+    tracks
+        .iter()
+        .enumerate()
+        .map(|(ti, t)| {
+            let row = obs_depth.and_then(|d| d.get(ti));
+            t.obs
+                .iter()
+                .enumerate()
+                .filter_map(|(j, (c, uv))| {
+                    let n = cameras[*c].normalize(*uv)?;
+                    let depth = row
+                        .and_then(|r| r.get(j))
+                        .copied()
+                        .flatten()
+                        .map(|v| v as f32);
+                    Some(((*c, n), depth))
+                })
+                .unzip()
+        })
+        .unzip()
+}
+
 /// Solve one candidate bootstrap pair.
 ///
 /// Returns `(T_a_to_b with unit translation, cheirality-valid count, median triangulation angle in
@@ -1829,6 +1878,10 @@ fn tag_scale(
         else {
             continue;
         };
+        let (Some(na), Some(nb)) = (cameras[ca].normalize(cca[k]), cameras[cb].normalize(ccb[k]))
+        else {
+            continue;
+        };
         if let Ok(pts) =
             triangulate_matched_points(&[na], &[nb], &poses_w2c[ca], &poses_w2c[cb], idcam, tcfg)
         {
@@ -1951,6 +2004,41 @@ mod tests {
     fn project(pw: Vec3F64, pose_w2c: &Pose3d, k: &PinholeCamera) -> Vec2F64 {
         let pc = pose_w2c.transform_point(&pw);
         Vec2F64::new(k.fx * pc.x / pc.z + k.cx, k.fy * pc.y / pc.z + k.cy)
+    }
+
+    #[test]
+    fn normalize_tracks_drops_an_unundistortable_observation_with_its_depth() {
+        // With k1 = -0.28 the distorted radius peaks at about 364 px, so pixel (0, 0) has no
+        // preimage; camera 1 sees the track there, between two observations that do undistort.
+        let cam = PinholeCamera {
+            fx: 500.0,
+            fy: 500.0,
+            cx: 376.0,
+            cy: 240.0,
+            k1: -0.28,
+            k2: 0.0,
+            p1: 0.0,
+            p2: 0.0,
+        };
+        let cameras = [cam.clone(), cam.clone(), cam];
+        let tracks = [FeatureTrack {
+            obs: vec![
+                (0, Vec2F64::new(376.0, 240.0)),
+                (1, Vec2F64::new(0.0, 0.0)),
+                (2, Vec2F64::new(426.0, 240.0)),
+            ],
+        }];
+        let depth = [vec![Some(1.0), Some(2.0), Some(3.0)]];
+
+        let (norm, norm_depth) = normalize_tracks(&cameras, &tracks, Some(&depth));
+
+        let cams: Vec<usize> = norm[0].iter().map(|(c, _)| *c).collect();
+        assert_eq!(cams, [0, 2]);
+        assert_eq!(norm_depth[0], [Some(1.0), Some(3.0)]);
+
+        let (norm, norm_depth) = normalize_tracks(&cameras, &tracks, None);
+        assert_eq!(norm[0].len(), 2);
+        assert_eq!(norm_depth[0], [None, None]);
     }
 
     #[test]
@@ -2529,6 +2617,8 @@ mod tests {
                 let (c0, uv0) = t.obs[0];
                 let (c1, uv1) = t.obs[1];
                 let pts = triangulate_matched_points(
+                    &[cams[c0].normalize(uv0).unwrap()],
+                    &[cams[c1].normalize(uv1).unwrap()],
                     &[cams[c0].normalize(uv0).unwrap()],
                     &[cams[c1].normalize(uv1).unwrap()],
                     &gt[c0],
