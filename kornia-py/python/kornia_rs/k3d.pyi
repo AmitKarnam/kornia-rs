@@ -1,85 +1,39 @@
-"""Type stubs for the ``kornia_rs.k3d`` submodule.
+"""Affine BA types and a permissive fallback for other ``kornia_rs.k3d`` APIs."""
 
-Only selected symbols are currently typed; unknown symbols resolve to ``Any``.
-"""
-
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
-
-
-class PinholeCamera:
-    def __init__(
-        self,
-        fx: float,
-        fy: float,
-        cx: float,
-        cy: float,
-        k1: float = ...,
-        k2: float = ...,
-        p1: float = ...,
-        p2: float = ...,
-    ) -> None: ...
-
-    def project(self, points_cam: np.ndarray) -> np.ndarray: ...
-
-    def project_with_jacobian(self, points_cam: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
-
-    def unproject(self, pixels: np.ndarray) -> np.ndarray: ...
-
-    def undistort(self, pixels: np.ndarray) -> np.ndarray: ...
-
-
-class FisheyeCamera:
-    def __init__(
-        self,
-        fx: float,
-        fy: float,
-        cx: float,
-        cy: float,
-        k1: float = ...,
-        k2: float = ...,
-        k3: float = ...,
-        k4: float = ...,
-    ) -> None: ...
-
-    def project(self, points_cam: np.ndarray) -> np.ndarray: ...
-
-    def project_with_jacobian(self, points_cam: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
-
-    def unproject(self, pixels: np.ndarray) -> np.ndarray: ...
-
-
-class Camera:
-    @staticmethod
-    def pinhole(
-        fx: float,
-        fy: float,
-        cx: float,
-        cy: float,
-        k1: float = ...,
-        k2: float = ...,
-        p1: float = ...,
-        p2: float = ...,
-    ) -> "Camera": ...
-
-    @staticmethod
-    def fisheye(
-        fx: float,
-        fy: float,
-        cx: float,
-        cy: float,
-        k1: float = ...,
-        k2: float = ...,
-        k3: float = ...,
-        k4: float = ...,
-    ) -> "Camera": ...
-
-    def project(self, points_cam: np.ndarray) -> np.ndarray: ...
-
-    def project_with_jacobian(self, points_cam: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
-
-    def unproject(self, pixels: np.ndarray) -> np.ndarray: ...
-
+import numpy.typing as npt
 
 def __getattr__(name: str) -> Any: ...
+
+class AffineBaResult:
+    @property
+    def cameras(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def points(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def initial_cost(self) -> float: ...
+    @property
+    def cost(self) -> float: ...
+    @property
+    def iterations(self) -> int: ...
+    @property
+    def accepted_steps(self) -> int: ...
+    @property
+    def converged(self) -> bool: ...
+
+def bundle_adjust_affine(
+    cameras: npt.NDArray[np.float64],
+    points: npt.NDArray[np.float64],
+    camera_indices: npt.NDArray[np.int64],
+    point_indices: npt.NDArray[np.int64],
+    pixels: npt.NDArray[np.float64],
+    fixed_point_indices: Sequence[int] | npt.NDArray[np.integer[Any]],
+    *,
+    max_iterations: int = 100,
+    robust_scale: float = 2.0,
+    cost_tolerance: float = 1e-7,
+    initial_damping: float = 1e-3,
+    max_trials: int = 30,
+) -> AffineBaResult: ...
