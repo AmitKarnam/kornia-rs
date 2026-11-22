@@ -502,3 +502,93 @@ def test_fisheye_project_unproject_roundtrip_bearing():
     target = points / np.linalg.norm(points, axis=1, keepdims=True)
 
     np.testing.assert_allclose(rays, target, atol=1e-9)
+
+
+def test_runtime_camera_pinhole_dispatch_matches_pinhole_camera():
+    pinhole = K.k3d.PinholeCamera(
+        fx=458.654,
+        fy=457.296,
+        cx=367.215,
+        cy=248.375,
+        k1=-0.28340811,
+        k2=0.07395907,
+        p1=0.00019359,
+        p2=1.76187114e-05,
+    )
+    camera = K.k3d.Camera.pinhole(
+        fx=458.654,
+        fy=457.296,
+        cx=367.215,
+        cy=248.375,
+        k1=-0.28340811,
+        k2=0.07395907,
+        p1=0.00019359,
+        p2=1.76187114e-05,
+    )
+
+    points = np.array(
+        [
+            [0.4, -0.3, 1.5],
+            [1.0, 0.5, -0.2],
+        ],
+        dtype=np.float64,
+    )
+    pixels = np.array(
+        [
+            [0.0, 0.0],
+            [751.0, 479.0],
+        ],
+        dtype=np.float64,
+    )
+
+    np.testing.assert_allclose(camera.project(points), pinhole.project(points), equal_nan=True)
+    runtime_pixels, runtime_jacobians = camera.project_with_jacobian(points)
+    pinhole_pixels, pinhole_jacobians = pinhole.project_with_jacobian(points)
+    np.testing.assert_allclose(runtime_pixels, pinhole_pixels, equal_nan=True)
+    np.testing.assert_allclose(runtime_jacobians, pinhole_jacobians, equal_nan=True)
+    np.testing.assert_allclose(camera.unproject(pixels), pinhole.unproject(pixels), equal_nan=True)
+
+
+def test_runtime_camera_fisheye_dispatch_matches_fisheye_camera():
+    fisheye = K.k3d.FisheyeCamera(
+        fx=461.64,
+        fy=459.72,
+        cx=732.95,
+        cy=720.54,
+        k1=0.0344,
+        k2=-0.0216,
+        k3=0.0031,
+        k4=-0.0005,
+    )
+    camera = K.k3d.Camera.fisheye(
+        fx=461.64,
+        fy=459.72,
+        cx=732.95,
+        cy=720.54,
+        k1=0.0344,
+        k2=-0.0216,
+        k3=0.0031,
+        k4=-0.0005,
+    )
+
+    points = np.array(
+        [
+            [0.4, -0.3, 1.5],
+            [1.0, 0.5, -0.2],
+        ],
+        dtype=np.float64,
+    )
+    pixels = np.array(
+        [
+            [732.95, 720.54],
+            [732.95 + 10.0 * 461.64, 720.54],
+        ],
+        dtype=np.float64,
+    )
+
+    np.testing.assert_allclose(camera.project(points), fisheye.project(points), equal_nan=True)
+    runtime_pixels, runtime_jacobians = camera.project_with_jacobian(points)
+    fisheye_pixels, fisheye_jacobians = fisheye.project_with_jacobian(points)
+    np.testing.assert_allclose(runtime_pixels, fisheye_pixels, equal_nan=True)
+    np.testing.assert_allclose(runtime_jacobians, fisheye_jacobians, equal_nan=True)
+    np.testing.assert_allclose(camera.unproject(pixels), fisheye.unproject(pixels), equal_nan=True)

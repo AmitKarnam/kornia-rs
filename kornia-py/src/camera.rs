@@ -1,7 +1,7 @@
 //! Python bindings for camera projection APIs in `kornia_3d::camera`.
 
 use crate::pyutils::{c_slice, rows_to_numpy, value_err};
-use kornia_3d::camera::{CameraModel, FisheyeCamera, PinholeCamera};
+use kornia_3d::camera::{Camera as RuntimeCamera, CameraModel, FisheyeCamera, PinholeCamera};
 use kornia_algebra::{Vec2F64, Vec3F64};
 use numpy::{PyArray1, PyArray2, PyArray3, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::prelude::*;
@@ -348,5 +348,139 @@ impl PyFisheyeCamera {
             self.inner.k3,
             self.inner.k4,
         )
+    }
+}
+
+/// Python wrapper around the runtime-dispatched [`RuntimeCamera`] enum.
+#[pyclass(name = "Camera", module = "kornia_rs.k3d", frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyCamera {
+    inner: RuntimeCamera,
+}
+
+#[pymethods]
+impl PyCamera {
+    /// Create a runtime-dispatched camera holding a Brown-Conrady pinhole model.
+    #[staticmethod]
+    #[pyo3(signature = (fx, fy, cx, cy, k1=0.0, k2=0.0, p1=0.0, p2=0.0))]
+    #[allow(clippy::too_many_arguments)]
+    fn pinhole(fx: f64, fy: f64, cx: f64, cy: f64, k1: f64, k2: f64, p1: f64, p2: f64) -> Self {
+        Self {
+            inner: RuntimeCamera::from(PinholeCamera {
+                fx,
+                fy,
+                cx,
+                cy,
+                k1,
+                k2,
+                p1,
+                p2,
+            }),
+        }
+    }
+
+    /// Create a runtime-dispatched camera holding a Kannala-Brandt fisheye model.
+    #[staticmethod]
+    #[pyo3(signature = (fx, fy, cx, cy, k1=0.0, k2=0.0, k3=0.0, k4=0.0))]
+    #[allow(clippy::too_many_arguments)]
+    fn fisheye(fx: f64, fy: f64, cx: f64, cy: f64, k1: f64, k2: f64, k3: f64, k4: f64) -> Self {
+        Self {
+            inner: RuntimeCamera::from(FisheyeCamera {
+                fx,
+                fy,
+                cx,
+                cy,
+                k1,
+                k2,
+                k3,
+                k4,
+            }),
+        }
+    }
+
+    /// Project camera-frame 3D points to distorted image pixels.
+    ///
+    /// Args:
+    ///     points_cam: `(N, 3)` float64 array of camera-frame points.
+    ///
+    /// Returns:
+    ///     `(N, 2)` float64 array of distorted pixels.
+    ///     Rows whose points cannot be projected are returned as `[nan, nan]`.
+    ///
+    /// Raises:
+    ///     ValueError: if `points_cam` is not C-contiguous, aligned, or shape `(N, 3)`.
+    fn project<'py>(
+        &self,
+        py: Python<'py>,
+        points_cam: Bound<'py, PyArray2<f64>>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        project_rows(&self.inner, py, points_cam)
+    }
+
+    /// Project camera-frame 3D points to distorted image pixels and Jacobians.
+    ///
+    /// Args:
+    ///     points_cam: `(N, 3)` float64 array of camera-frame points.
+    ///
+    /// Returns:
+    ///     Tuple `(pixels, jacobians)` where:
+    ///     - `pixels` is `(N, 2)` float64 distorted image pixels.
+    ///     - `jacobians` is `(N, 2, 3)` float64 Jacobians `[du/dx, du/dy, du/dz; dv/dx, dv/dy, dv/dz]`.
+    ///     Rows whose points cannot be projected are returned as NaNs in both outputs.
+    ///
+    /// Raises:
+    ///     ValueError: if `points_cam` is not C-contiguous, aligned, or shape `(N, 3)`.
+    fn project_with_jacobian<'py>(
+        &self,
+        py: Python<'py>,
+        points_cam: Bound<'py, PyArray2<f64>>,
+    ) -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray3<f64>>)> {
+        project_with_jacobian_rows(&self.inner, py, points_cam)
+    }
+
+    /// Unproject distorted image pixels to unit camera-frame bearing rays.
+    ///
+    /// Args:
+    ///     pixels: `(N, 2)` float64 array of distorted image pixels.
+    ///
+    /// Returns:
+    ///     `(N, 3)` float64 array of unit bearing vectors.
+    ///     Rows whose pixels cannot be unprojected are returned as `[nan, nan, nan]`.
+    ///
+    /// Raises:
+    ///     ValueError: if `pixels` is not C-contiguous, aligned, or shape `(N, 2)`.
+    fn unproject<'py>(
+        &self,
+        py: Python<'py>,
+        pixels: Bound<'py, PyArray2<f64>>,
+    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        unproject_rows(&self.inner, py, pixels)
+    }
+
+    fn __repr__(&self) -> String {
+        match &self.inner {
+            RuntimeCamera::Pinhole(camera) => format!(
+                "Camera.pinhole(fx={}, fy={}, cx={}, cy={}, k1={}, k2={}, p1={}, p2={})",
+                camera.fx,
+                camera.fy,
+                camera.cx,
+                camera.cy,
+                camera.k1,
+                camera.k2,
+                camera.p1,
+                camera.p2,
+            ),
+            RuntimeCamera::Fisheye(camera) => format!(
+                "Camera.fisheye(fx={}, fy={}, cx={}, cy={}, k1={}, k2={}, k3={}, k4={})",
+                camera.fx,
+                camera.fy,
+                camera.cx,
+                camera.cy,
+                camera.k1,
+                camera.k2,
+                camera.k3,
+                camera.k4,
+            ),
+        }
     }
 }
