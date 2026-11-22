@@ -16,10 +16,8 @@ pixi run pr-check       # skills-check + rust-fmt-check + rust-clippy + rust-che
 
 Then self-review: run `kornia-code-review` on `git diff main...HEAD`, fix what
 it finds, and paste its final output (with `Verdict:` and `Skill gaps:`) in
-the PR's **Self-review** section. Then write the **Author walkthrough**
-yourself, without AI: each changed file, why the issue needs it, the riskiest
-part and how you checked it. Reviewers will question specific lines.
-`pr-validation.yml` fails while either section is empty.
+the PR's **Self-review** section; `pr-validation.yml` fails while it is empty.
+Be ready to explain any line when a reviewer asks.
 
 Equivalent pieces:
 
@@ -27,7 +25,7 @@ Equivalent pieces:
 pixi run skills-check                 # validate .claude/skills (scripts/check_skills.py)
 pixi run rust-fmt-check               # cargo fmt --all -- --check
 pixi run rust-clippy                  # clippy --workspace --no-deps --all-targets --features ci -D warnings
-pixi run rust-test                    # cargo test --features ci
+pixi run rust-test                    # cargo test --features ci,kornia-algebra/approx
 pixi run rust-test-package <crate>    # single crate (cargo test -p)
 cargo test --doc -p <crate>           # doctests for public docs
 ```
@@ -40,12 +38,15 @@ Conditional gates:
   and `bash scripts/release_rust.sh --check` (also pre-commit hooks).
 - New dependency: check advisories (`security_audit.yml` runs in CI).
 
-Without pixi: `cargo test --features ci`, `cargo test -p kornia-imgproc`,
+Without pixi: `cargo test --features ci,kornia-algebra/approx`, `cargo test -p kornia-imgproc`,
 `cargo clippy --workspace --no-deps --all-targets --features ci -- -D warnings`.
 
-## PR rules (checked in review; `pr-validation.yml` only warns on missing fields)
+## PR rules (checked in review; `pr-validation.yml` fails on a missing Self-review and warns on missing fields)
 
-1. Linked, approved issue assigned to you: `Fixes #123` / `Closes #123`.
+1. Start the PR body from `.github/pull_request_template.md` and fill every
+   section (`gh pr create --body-file`; `--body` text skips the template).
+   Linked issue: `Fixes #123` / `Closes #123`; say on the issue that you are
+   working on it.
 2. Small, one concern, only what the issue asks. Out-of-scope hunks block
    review (`kornia-code-review`); split them into their own PRs.
 3. Paste the commands you actually ran and their output, including failures
